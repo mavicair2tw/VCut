@@ -3,424 +3,383 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WebVideo Pro | Browser-Based Editor</title>
-    <!-- FFmpeg.wasm v0.12.x CDN -->
+    <title>VCut Pro | Complete Browser NLE</title>
     <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
     <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
     <script src="coi-serviceworker.js"></script>
     <style>
         :root {
-            --bg-dark: #121212;
-            --bg-panel: #1e1e1e;
-            --accent: #3b82f6;
-            --accent-hover: #2563eb;
-            --text-main: #e5e7eb;
-            --text-dim: #9ca3af;
-            --danger: #ef4444;
-            --success: #10b981;
+            --bg-base: #0a0a0a;
+            --bg-surface: #121212;
+            --bg-panel: #1a1a1a;
+            --accent: #0070f3;
+            --text: #eee;
+            --border: #2a2a2a;
+            --video-color: #0070f3;
+            --audio-color: #7928ca;
+            --text-color: #ff0080;
         }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: var(--bg-base); color: var(--text); font-family: 'Inter', -apple-system, sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
-        body {
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            min-height: 100vh;
-            padding: 2rem 1rem;
-        }
+        /* Header */
+        .header { height: 48px; background: var(--bg-surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 1rem; gap: 1rem; flex-shrink: 0; }
+        .logo { font-weight: 900; font-size: 1.2rem; background: linear-gradient(45deg, #0070f3, #ff0080); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 
-        .container {
-            width: 100%;
-            max-width: 1000px;
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-        }
+        /* Workspace */
+        .workspace { display: grid; grid-template-columns: 280px 1fr 300px; grid-template-rows: 1fr 280px; height: calc(100vh - 48px); }
 
-        header {
-            text-align: center;
-            margin-bottom: 1rem;
-        }
+        /* Panels */
+        .panel { background: var(--bg-surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+        .panel-header { padding: 10px 15px; font-size: 11px; font-weight: 800; color: #666; text-transform: uppercase; border-bottom: 1px solid var(--border); background: #151515; }
+        .scroll-area { flex: 1; overflow-y: auto; padding: 12px; }
 
-        header h1 {
-            font-size: 2rem;
-            font-weight: 700;
-            letter-spacing: -0.025em;
-            background: linear-gradient(to right, #60a5fa, #a78bfa);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
+        /* Assets */
+        .asset-item { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; cursor: pointer; transition: 0.2s; }
+        .asset-item:hover { border-color: var(--accent); transform: translateY(-1px); }
+        .asset-icon { width: 32px; height: 32px; border-radius: 4px; background: #000; display: flex; align-items: center; justify-content: center; font-size: 16px; }
 
-        header p {
-            color: var(--text-dim);
-            margin-top: 0.5rem;
-        }
+        /* Preview Area */
+        .preview-container { grid-column: 2; background: #050505; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+        .video-box { width: 90%; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; }
+        video { width: 100%; height: 100%; object-fit: contain; }
 
-        /* Video Preview Area */
-        .preview-window {
-            background: #000;
-            width: 100%;
-            aspect-ratio: 16 / 9;
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            border: 1px solid #333;
-        }
+        /* Properties Inspector */
+        .inspector { grid-column: 3; border-left: 1px solid var(--border); border-right: none; }
+        .field-group { margin-bottom: 15px; }
+        .field-label { display: block; font-size: 10px; color: #777; margin-bottom: 5px; font-weight: bold; }
+        input, select, textarea { width: 100%; background: #000; border: 1px solid var(--border); color: #fff; padding: 8px; border-radius: 4px; font-size: 12px; outline: none; }
+        input:focus { border-color: var(--accent); }
 
-        video {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
+        /* Timeline */
+        .timeline { grid-column: 1 / span 3; background: var(--bg-surface); border-top: 1px solid var(--border); display: flex; flex-direction: column; position: relative; overflow-x: auto; overflow-y: hidden; }
+        .timeline-ruler { height: 28px; background: #000; border-bottom: 1px solid var(--border); position: sticky; top: 0; min-width: 5000px; z-index: 100; cursor: crosshair; }
+        .playhead { position: absolute; top: 0; left: 100px; width: 2px; height: 100%; background: #ff4757; z-index: 200; pointer-events: none; }
+        .playhead::after { content: ''; position: absolute; top: 0; left: -5px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid #ff4757; }
 
-        .empty-state {
-            color: var(--text-dim);
-            text-align: center;
-        }
+        .track { display: flex; height: 64px; border-bottom: 1px solid #1a1a1a; position: relative; min-width: 5000px; }
+        .track-head { position: sticky; left: 0; width: 100px; background: var(--bg-surface); border-right: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 900; color: #444; z-index: 150; }
+        
+        .clip { position: absolute; height: 50px; top: 7px; border-radius: 4px; padding: 4px 10px; font-size: 11px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; border: 1px solid rgba(255,255,255,0.1); }
+        .clip.selected { outline: 2px solid #fff; box-shadow: 0 0 15px rgba(0,112,243,0.5); z-index: 10; }
+        .clip-video { background: var(--video-color); }
+        .clip-audio { background: var(--audio-color); }
+        .clip-text { background: var(--text-color); }
 
-        /* Controls Panel */
-        .controls-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 1rem;
-            background: var(--bg-panel);
-            padding: 1.5rem;
-            border-radius: 12px;
-            border: 1px solid #333;
-        }
-
-        .control-group {
-            display: flex;
-            flex-direction: column;
-            gap: 0.75rem;
-        }
-
-        .control-label {
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: var(--text-dim);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
-        button {
-            padding: 0.75rem 1rem;
-            border-radius: 8px;
-            border: none;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-        }
-
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
+        /* Controls */
+        .btn { padding: 8px 16px; border-radius: 6px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; gap: 8px; }
         .btn-primary { background: var(--accent); color: white; }
-        .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+        .btn-primary:hover { background: #0060d0; }
+        .btn-secondary { background: #222; color: #ccc; }
+        .btn-secondary:hover { background: #333; color: #fff; }
 
-        .btn-secondary { background: #333; color: white; }
-        .btn-secondary:hover:not(:disabled) { background: #444; }
-
-        .btn-outline { 
-            background: transparent; 
-            border: 1px solid #444; 
-            color: var(--text-main); 
-        }
-        .btn-outline:hover:not(:disabled) { background: #222; border-color: #666; }
-
-        .btn-success { background: var(--success); color: white; }
-        .btn-success:hover:not(:disabled) { opacity: 0.9; }
-
-        /* Status & Progress */
-        .status-container {
-            background: var(--bg-panel);
-            padding: 1rem 1.5rem;
-            border-radius: 8px;
-            border: 1px solid #333;
-            display: flex;
-            flex-direction: column;
-            gap: 0.5rem;
-        }
-
-        .status-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.875rem;
-        }
-
-        .status-text { color: var(--accent); font-weight: 500; }
-
-        .progress-bar-bg {
-            width: 100%;
-            height: 6px;
-            background: #333;
-            border-radius: 3px;
-            overflow: hidden;
-        }
-
-        .progress-bar-fill {
-            width: 0%;
-            height: 100%;
-            background: var(--accent);
-            transition: width 0.3s ease;
-        }
-
-        /* Timeline UI Placeholder */
-        .timeline-placeholder {
-            height: 60px;
-            background: #181818;
-            border-radius: 8px;
-            border: 1px dashed #444;
-            display: flex;
-            align-items: center;
-            padding: 0 1rem;
-            color: #444;
-            font-size: 0.75rem;
-        }
-
-        input[type="file"] { display: none; }
-
-        /* Mobile Adjustments */
-        @media (max-width: 640px) {
-            .controls-grid { grid-template-columns: 1fr; }
-        }
+        #overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 1000; display: none; flex-direction: column; align-items: center; justify-content: center; }
+        .loader { width: 40px; height: 40px; border: 3px solid #333; border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 20px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
 
-    <div class="container">
-        <header>
-            <h1>WebVideo Pro</h1>
-            <p>Pure Client-Side Video Editing</p>
-        </header>
+    <header class="header">
+        <div class="logo">VCUT PRO</div>
+        <div style="flex:1"></div>
+        <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">+ Import</button>
+        <button class="btn btn-primary" onclick="exportVideo()">Export Result</button>
+    </header>
 
-        <div class="preview-window" id="previewContainer">
-            <div class="empty-state" id="emptyState">
-                <p>Upload a video to start editing</p>
+    <div class="workspace">
+        <aside class="panel">
+            <div class="panel-header">Assets</div>
+            <div class="scroll-area" id="assetLibrary"></div>
+            <div class="panel-header">Tools</div>
+            <div class="scroll-area">
+                <button class="btn btn-secondary" style="width:100%" onclick="addTextLayer()">Add Text Overlay</button>
             </div>
-            <video id="videoPreview" controls style="display: none;"></video>
-        </div>
+        </aside>
 
-        <div class="status-container" id="statusContainer">
-            <div class="status-header">
-                <span id="statusLabel">Ready</span>
-                <span id="progressPercent">0%</span>
+        <main class="preview-container">
+            <div class="video-box">
+                <video id="vPlayer" controls></video>
             </div>
-            <div class="progress-bar-bg">
-                <div class="progress-bar-fill" id="progressBar"></div>
-            </div>
-        </div>
+            <div style="margin-top:15px; font-size:12px; color:#555" id="timeDisplay">00:00:00 / 00:00:00</div>
+        </main>
 
-        <div class="controls-grid">
-            <div class="control-group">
-                <span class="control-label">Source</span>
-                <button class="btn-primary" onclick="document.getElementById('fileInput').click()">
-                    <span>📁</span> Upload Video
-                </button>
-                <input type="file" id="fileInput" accept="video/*">
+        <aside class="panel inspector">
+            <div class="panel-header">Properties</div>
+            <div class="scroll-area" id="inspectorContent">
+                <div style="text-align:center; color:#444; margin-top:30px">Select a clip to edit</div>
             </div>
+        </aside>
 
-            <div class="control-group">
-                <span class="control-label">Filters</span>
-                <button class="btn-secondary" id="btnGrayscale" disabled onclick="applyGrayscale()">
-                    <span>🌓</span> Grayscale
-                </button>
+        <div class="timeline" id="timelineScroll">
+            <div class="timeline-ruler" id="ruler"></div>
+            <div class="playhead" id="playhead"></div>
+            
+            <div class="track">
+                <div class="track-head">TEXT</div>
+                <div class="track-content" id="tTrack"></div>
             </div>
-
-            <div class="control-group">
-                <span class="control-label">Tools</span>
-                <button class="btn-secondary" id="btnTrim" disabled onclick="trimVideo()">
-                    <span>✂️</span> Trim (First 5s)
-                </button>
+            <div class="track">
+                <div class="track-head">VIDEO</div>
+                <div class="track-content" id="vTrack"></div>
             </div>
-
-            <div class="control-group">
-                <span class="control-label">Finish</span>
-                <button class="btn-success" id="btnExport" disabled onclick="exportVideo()">
-                    <span>💾</span> Download MP4
-                </button>
+            <div class="track">
+                <div class="track-head">AUDIO</div>
+                <div class="track-content" id="aTrack"></div>
             </div>
-        </div>
-
-        <div class="timeline-placeholder">
-            Timeline View (Simulation): [ Video Track 01 ] | 00:00 - 05:00
         </div>
     </div>
+
+    <div id="overlay">
+        <div class="loader"></div>
+        <h3 id="statusText">Preparing Engine...</h3>
+        <div style="width:300px; height:6px; background:#222; border-radius:3px; margin-top:15px; overflow:hidden">
+            <div id="progressFill" style="width:0%; height:100%; background:var(--accent); transition:0.3s"></div>
+        </div>
+    </div>
+
+    <input type="file" id="fileInput" multiple style="display:none">
 
     <script>
         const { FFmpeg } = FFmpegWASM;
         const { fetchFile, toBlobURL } = FFmpegUtil;
 
-        // State Management
         let ffmpeg = null;
-        let currentBlob = null;
-        let originalFileName = "video.mp4";
+        let assets = [];
+        let clips = []; 
+        let selectedId = null;
+        const SCALE = 40; // 40px per second
+        const OFFSET = 100; // Offset for track header
 
-        const elements = {
-            video: document.getElementById('videoPreview'),
-            emptyState: document.getElementById('emptyState'),
-            fileInput: document.getElementById('fileInput'),
-            statusLabel: document.getElementById('statusLabel'),
-            progressBar: document.getElementById('progressBar'),
-            progressPercent: document.getElementById('progressPercent'),
-            btns: {
-                grayscale: document.getElementById('btnGrayscale'),
-                trim: document.getElementById('btnTrim'),
-                export: document.getElementById('btnExport')
+        // 1. Asset & Import
+        document.getElementById('fileInput').addEventListener('change', async (e) => {
+            for (const file of Array.from(e.target.files)) {
+                const type = file.type.split('/')[0];
+                const url = URL.createObjectURL(file);
+                const duration = await getDuration(url, type);
+                
+                const asset = { id: Math.random().toString(36).substr(2,9), name: file.name, type, file, url, duration };
+                assets.push(asset);
+                renderAsset(asset);
             }
+        });
+
+        function getDuration(url, type) {
+            return new Promise(r => {
+                if (type === 'image') return r(5);
+                const m = document.createElement(type === 'video' ? 'video' : 'audio');
+                m.src = url; m.onloadedmetadata = () => r(m.duration);
+            });
+        }
+
+        function renderAsset(a) {
+            const div = document.createElement('div');
+            div.className = 'asset-item';
+            div.innerHTML = `<div class="asset-icon">${a.type === 'video' ? '🎬' : '🎵'}</div><div>${a.name}</div>`;
+            div.onclick = () => createClip(a.id);
+            document.getElementById('assetLibrary').appendChild(div);
+        }
+
+        // 2. Timeline Core
+        function createClip(assetId) {
+            const a = assets.find(x => x.id === assetId);
+            const type = a.type === 'video' ? 'video' : 'audio';
+            const startTime = getNextAvailableTime(type);
+            
+            const clip = {
+                id: Math.random().toString(36).substr(2,9),
+                assetId, type, startTime, duration: a.duration,
+                fadeIn: 0, fadeOut: 0, filter: 'none', volume: 1.0, text: ''
+            };
+            clips.push(clip);
+            drawTimeline();
+        }
+
+        function addTextLayer() {
+            const clip = {
+                id: Math.random().toString(36).substr(2,9),
+                type: 'text', startTime: 0, duration: 5,
+                text: 'HELLO WORLD', fadeIn: 0.5, fadeOut: 0.5, color: '#ffffff', size: 48
+            };
+            clips.push(clip);
+            drawTimeline();
+        }
+
+        function getNextAvailableTime(type) {
+            const sameType = clips.filter(c => c.type === type);
+            if (sameType.length === 0) return 0;
+            const last = sameType.sort((a,b) => (a.startTime + a.duration) - (b.startTime + b.duration)).pop();
+            return last.startTime + last.duration;
+        }
+
+        function drawTimeline() {
+            ['video', 'audio', 'text'].forEach(t => {
+                const track = document.getElementById(t[0] + 'Track');
+                track.innerHTML = '';
+                clips.filter(c => c.type === t).forEach(c => {
+                    const div = document.createElement('div');
+                    div.className = `clip clip-${c.type} ${selectedId === c.id ? 'selected' : ''}`;
+                    div.style.left = (c.startTime * SCALE) + 'px';
+                    div.style.width = (c.duration * SCALE) + 'px';
+                    div.innerText = c.type === 'text' ? c.text : assets.find(x => x.id === c.assetId).name;
+                    div.onclick = (e) => { e.stopPropagation(); selectClip(c.id); };
+                    track.appendChild(div);
+                });
+            });
+        }
+
+        // 3. Inspector & Interactions
+        function selectClip(id) {
+            selectedId = id;
+            const c = clips.find(x => x.id === id);
+            const content = document.getElementById('inspectorContent');
+            
+            let fields = `
+                <div class="field-group"><label class="field-label">Start Time (s)</label><input type="number" step="0.1" value="${c.startTime}" oninput="updateC('${id}', 'startTime', this.value)"></div>
+                <div class="field-group"><label class="field-label">Duration (s)</label><input type="number" step="0.1" value="${c.duration}" oninput="updateC('${id}', 'duration', this.value)"></div>
+                <div class="field-group"><label class="field-label">Fade In (s)</label><input type="number" step="0.1" value="${c.fadeIn}" oninput="updateC('${id}', 'fadeIn', this.value)"></div>
+                <div class="field-group"><label class="field-label">Fade Out (s)</label><input type="number" step="0.1" value="${c.fadeOut}" oninput="updateC('${id}', 'fadeOut', this.value)"></div>
+            `;
+
+            if (c.type === 'text') {
+                fields += `<div class="field-group"><label class="field-label">Text Content</label><textarea oninput="updateC('${id}', 'text', this.value)">${c.text}</textarea></div>`;
+            } else if (c.type === 'video') {
+                fields += `
+                    <div class="field-group"><label class="field-label">Filter</label>
+                        <select onchange="updateC('${id}', 'filter', this.value)">
+                            <option value="none" ${c.filter==='none'?'selected':''}>Original</option>
+                            <option value="gray" ${c.filter==='gray'?'selected':''}>Grayscale</option>
+                            <option value="sepia" ${c.filter==='sepia'?'selected':''}>Sepia</option>
+                        </select>
+                    </div>
+                `;
+            }
+
+            fields += `<button class="btn btn-secondary" style="width:100%; background:maroon; color:white; border:none" onclick="deleteC('${id}')">Delete Clip</button>`;
+            content.innerHTML = fields;
+            drawTimeline();
+
+            // Preview jump
+            if (c.type !== 'text') {
+                const player = document.getElementById('vPlayer');
+                player.src = assets.find(a => a.id === c.assetId).url;
+                player.play();
+            }
+        }
+
+        function updateC(id, key, val) {
+            const c = clips.find(x => x.id === id);
+            c[key] = isNaN(val) || key === 'text' || key === 'filter' ? val : parseFloat(val);
+            drawTimeline();
+        }
+
+        function deleteC(id) {
+            clips = clips.filter(c => c.id !== id);
+            selectedId = null;
+            document.getElementById('inspectorContent').innerHTML = '<div style="text-align:center; color:#444; margin-top:30px">Select a clip</div>';
+            drawTimeline();
+        }
+
+        // 4. Ruler & Playhead
+        const ruler = document.getElementById('ruler');
+        const playhead = document.getElementById('playhead');
+        ruler.onclick = (e) => {
+            const x = e.clientX - ruler.getBoundingClientRect().left;
+            const time = x / SCALE;
+            document.getElementById('vPlayer').currentTime = time;
+            playhead.style.left = (x + OFFSET) + 'px';
         };
 
-        // Initialize FFmpeg
-        async function initFFmpeg() {
-            if (ffmpeg) return;
+        document.getElementById('vPlayer').ontimeupdate = (e) => {
+            const t = e.target.currentTime;
+            playhead.style.left = (OFFSET + t * SCALE) + 'px';
+            document.getElementById('timeDisplay').innerText = `${t.toFixed(2)}s / 00:00:00`;
+        };
 
-            try {
-                updateStatus("Loading FFmpeg Core...", 10);
+        // 5. Render Engine
+        async function exportVideo() {
+            if (clips.length === 0) return alert("Nothing to export!");
+            const overlay = document.getElementById('overlay');
+            overlay.style.display = 'flex';
+
+            if (!ffmpeg) {
                 ffmpeg = new FFmpeg();
-
-                ffmpeg.on('log', ({ message }) => {
-                    console.log("[FFmpeg]", message);
-                });
-
-                ffmpeg.on('progress', ({ progress }) => {
-                    const p = Math.round(progress * 100);
-                    updateStatus("Processing...", p);
-                });
-
-                const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+                const b = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
                 await ffmpeg.load({
-                    coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-                    wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+                    coreURL: await toBlobURL(`${b}/ffmpeg-core.js`, 'text/javascript'),
+                    wasmURL: await toBlobURL(`${b}/ffmpeg-core.wasm`, 'application/wasm'),
+                    workerURL: await toBlobURL(`${b}/ffmpeg-core.worker.js`, 'text/javascript'),
                 });
-
-                updateStatus("Ready", 0);
-            } catch (err) {
-                console.error(err);
-                alert("Failed to load FFmpeg. Ensure your browser supports SharedArrayBuffer (COOP/COEP headers required if hosted).");
-                updateStatus("Initialization Error", 0);
+                const f = await fetch('https://raw.githubusercontent.com/google/fonts/master/ofl/roboto/Roboto-Bold.ttf').then(r => r.arrayBuffer());
+                await ffmpeg.writeFile('font.ttf', new Uint8Array(f));
             }
-        }
 
-        // File Handling
-        elements.fileInput.addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            originalFileName = file.name;
-            currentBlob = file;
-            
-            // Show preview immediately
-            const url = URL.createObjectURL(file);
-            elements.video.src = url;
-            elements.video.style.display = 'block';
-            elements.emptyState.style.display = 'none';
-
-            // Enable buttons
-            toggleControls(true);
-            updateStatus("File loaded", 0);
-
-            // Lazy load FFmpeg
-            if (!ffmpeg) await initFFmpeg();
-        });
-
-        // Grayscale Filter
-        async function applyGrayscale() {
-            await processVideo(['-i', 'input.mp4', '-vf', 'format=gray', 'output.mp4'], "Applying Grayscale...");
-        }
-
-        // Trim Tool
-        async function trimVideo() {
-            // -ss 0 -t 5: Start at 0, duration 5s
-            // We use re-encoding here to ensure filter compatibility later
-            await processVideo(['-i', 'input.mp4', '-ss', '0', '-t', '5', 'output.mp4'], "Trimming (5s)...");
-        }
-
-        // Generic Processing Pipeline
-        async function processVideo(args, label) {
-            if (!ffmpeg || !currentBlob) return;
+            ffmpeg.on('progress', ({ progress }) => {
+                document.getElementById('progressFill').style.width = (progress * 100) + '%';
+                document.getElementById('statusText').innerText = `Rendering: ${Math.round(progress * 100)}%`;
+            });
 
             try {
-                toggleControls(false);
-                updateStatus(label, 0);
+                // Write assets
+                const assetMap = new Map();
+                for (const clip of clips) {
+                    if (clip.assetId && !assetMap.has(clip.assetId)) {
+                        const a = assets.find(x => x.id === clip.assetId);
+                        const fname = `in_${clip.assetId}`;
+                        await ffmpeg.writeFile(fname, await fetchFile(a.file));
+                        assetMap.set(clip.assetId, fname);
+                    }
+                }
 
-                // 1. Write current blob to FFmpeg virtual FS
-                const fileData = await fetchFile(currentBlob);
-                await ffmpeg.writeFile('input.mp4', fileData);
+                /**
+                 * COMPLEX FILTERGRAPH GENERATION
+                 * Handles multiple videos, audio fades, and text overlays in one pass.
+                 */
+                let inputs = [];
+                let vNodes = "";
+                let aNodes = "";
+                let filter = "";
 
-                // 2. Execute command
-                await ffmpeg.exec(args);
+                const vClips = clips.filter(c => c.type === 'video');
+                vClips.forEach((c, i) => {
+                    inputs.push('-i', assetMap.get(c.assetId));
+                    let node = `[${i}:v]`;
+                    if (c.filter === 'gray') node += `format=gray,`;
+                    if (c.filter === 'sepia') node += `colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,`;
+                    
+                    node += `fade=t=in:st=0:d=${c.fadeIn},fade=t=out:st=${c.duration-c.fadeOut}:d=${c.fadeOut}`;
+                    filter += `${node}[v${i}]; [${i}:a]afade=t=in:st=0:d=${c.fadeIn},afade=t=out:st=${c.duration-c.fadeOut}:d=${c.fadeOut}[a${i}]; `;
+                    vNodes += `[v${i}][a${i}]`;
+                });
 
-                // 3. Read result
-                const data = await ffmpeg.readFile('output.mp4');
-                currentBlob = new Blob([data.buffer], { type: 'video/mp4' });
+                filter += `${vNodes}concat=n=${vClips.length}:v=1:a=1[v_main][a_main]; `;
 
-                // 4. Update Preview
-                const url = URL.createObjectURL(currentBlob);
-                elements.video.src = url;
-                elements.video.play();
+                // Overlays (Text)
+                let finalV = "[v_main]";
+                clips.filter(c => c.type === 'text').forEach((t, i) => {
+                    filter += `${finalV}drawtext=fontfile=font.ttf:text='${t.text}':fontcolor=white:fontsize=50:x=(w-tw)/2:y=(h-th)/2:enable='between(t,${t.startTime},${t.startTime+t.duration})'[vt${i}]; `;
+                    finalV = `[vt${i}]`;
+                });
 
-                // 5. Cleanup FS
-                await ffmpeg.deleteFile('input.mp4');
-                await ffmpeg.deleteFile('output.mp4');
+                await ffmpeg.exec([
+                    ...inputs,
+                    '-filter_complex', filter,
+                    '-map', finalV, '-map', '[a_main]',
+                    '-c:v', 'libx264', '-preset', 'ultrafast', 'output.mp4'
+                ]);
 
-                updateStatus("Done!", 100);
-                setTimeout(() => updateStatus("Ready", 0), 2000);
+                const d = await ffmpeg.readFile('output.mp4');
+                const u = URL.createObjectURL(new Blob([d.buffer], { type: 'video/mp4' }));
+                const l = document.createElement('a'); l.href = u; l.download = 'vcut_final.mp4'; l.click();
+
             } catch (err) {
                 console.error(err);
-                alert("Processing failed. Check console for details.");
-                updateStatus("Error", 0);
+                alert("Render failed. Check browser console.");
             } finally {
-                toggleControls(true);
+                overlay.style.display = 'none';
             }
         }
-
-        // Export Functionality
-        function exportVideo() {
-            if (!currentBlob) return;
-            const url = URL.createObjectURL(currentBlob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `edited_${originalFileName.split('.')[0]}.mp4`;
-            a.click();
-            URL.revokeObjectURL(url);
-        }
-
-        // Helpers
-        function updateStatus(text, progress) {
-            elements.statusLabel.innerText = text;
-            elements.progressBar.style.width = `${progress}%`;
-            elements.progressPercent.innerText = `${progress}%`;
-        }
-
-        function toggleControls(enabled) {
-            Object.values(elements.btns).forEach(btn => btn.disabled = !enabled);
-        }
-
-        // Check for SharedArrayBuffer (Critical for FFmpeg.wasm)
-        window.addEventListener('load', () => {
-            if (!window.crossOriginIsolated && window.location.protocol !== 'file:') {
-                console.warn("Cross-Origin Isolation is not enabled. FFmpeg might be slow or fail.");
-            }
-        });
     </script>
 </body>
 </html>
